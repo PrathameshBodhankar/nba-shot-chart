@@ -45,6 +45,30 @@ underneath. It is exported as H.264 High 4.1 with BT.709 colour tags and a silen
 audio track (add music in the app). All text sits inside Instagram's safe area,
 and the final frame is saved as `_reel_cover.png`.
 
+## Head-to-head Reel
+
+[![Luka vs SGA: click to watch](output/luka_doncic_vs_shai_gilgeous-alexander_2026-27_reel_cover.png)](output/luka_doncic_vs_shai_gilgeous-alexander_2026-27_reel.mp4)
+
+```bash
+python -m src.versus "Luka Doncic" "Shai Gilgeous-Alexander" --handle @yourhandle
+```
+
+Two players on **one split court**: player A's shots are folded onto the left
+half and player B's onto the right, on the same scale. Two stacked courts would each be
+too small on a phone. Folding gives up left-versus-right preference, but keeps distance,
+angle and efficiency, which is what a comparison is about.
+
+- **The question picks itself.** The headline asks about the shot family that makes up
+  at least 15% of *both* players' shots and where their FG% differs most
+  ("Who's better at the rim: Antetokounmpo or Jokić?"). Long hyphenated
+  surnames become initials in the headline ("SGA").
+- **Hex size = share of his own shots**, not raw count, so a player who has
+  missed games isn't drawn smaller.
+- **The animation:** both players' shots rain in together, with a live FG% for each; the dots condense into
+  hexes; then a spotlight sweeps zone by zone while each head-to-head row appears.
+  The higher FG% is in white with a bar in that zone's colour. Zones with fewer
+  than 10 attempts show the raw count and name no winner.
+
 ## How to read the chart
 
 - **Hex size** = how often the player shoots from that spot (area scales with attempts).
@@ -109,7 +133,8 @@ nba-shot-chart/
 │   ├── fetch.py    # ShotChartDetail download: retries, CSV cache, player lookup
 │   ├── court.py    # Regulation NBA half court in nba_api coordinates
 │   ├── chart.py    # Binning, shrinkage, v1/v2/v3 charts, CLI
-│   └── reel.py     # Animated 9:16 Reel (matplotlib frames piped to ffmpeg)
+│   ├── reel.py     # Animated 9:16 Reel (matplotlib frames piped to ffmpeg)
+│   └── versus.py   # Head-to-head Reel on a split court
 ├── assets/fonts/   # Barlow (SIL Open Font License)
 ├── data/raw/       # Cached API pulls (gitignored; rebuilt on first run)
 ├── notebooks/      # Exploration

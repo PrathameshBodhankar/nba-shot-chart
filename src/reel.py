@@ -107,6 +107,47 @@ def mix(c1, c2, m):
     return np.asarray(c1) * (1 - m) + np.asarray(c2) * m
 
 
+def swatch(fig, x, y, color, px=24, circle=False):
+    """A small colour key drawn as a shape (the fonts have no square glyph).
+
+    x, y are px from the top-left, aligned with text drawn at the same y.
+    """
+    if circle:
+        # An ellipse in figure fractions, so it stays round on a 9:16 canvas
+        r = px / 2
+        art = Ellipse((fx(x + r), fy(y + r + 6)), px / W, px / H,
+                      transform=fig.transFigure, color=color, lw=0)
+    else:
+        art = Rectangle((fx(x), fy(y + px + 6)), px / W, px / H,
+                        transform=fig.transFigure, color=color, lw=0)
+    fig.add_artist(art)
+    return art
+
+
+def export(anim, duration: float, out: Path, cover: Path) -> Path:
+    """Render `anim.frame(t)` for every frame into an Instagram-ready MP4.
+
+    Frames are raw RGBA piped straight into ffmpeg: no temp files. The final
+    frame is also saved as a PNG for the Reel's cover image.
+    """
+    cmd = ["ffmpeg", "-y", "-loglevel", "error",
+           "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+           "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", *H264, str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    try:
+        for i in range(int(duration * FPS)):
+            proc.stdin.write(anim.frame(i / FPS))
+    finally:
+        proc.stdin.close()
+        proc.wait()
+    if proc.returncode:
+        raise RuntimeError("ffmpeg failed")
+    anim.update(duration)
+    anim.fig.savefig(cover, dpi=100, facecolor=anim.fig.get_facecolor())
+    plt.close(anim.fig)
+    return out
+
+
 # =============================================================================
 # Data for the animation
 # =============================================================================
@@ -275,17 +316,7 @@ class Reel:
                                 color=th["text"], va="top", ha="right") if handle else None)
 
     def _swatch(self, x, y, color, px=24, circle=False):
-        """A small colour key drawn as a shape (fonts may lack a square glyph)."""
-        if circle:
-            # An ellipse in figure fractions, so it stays round on a 9:16 canvas
-            r = px / 2
-            art = Ellipse((fx(x + r), fy(y + r + 6)), px / W, px / H,
-                          transform=self.fig.transFigure, color=color, lw=0)
-        else:
-            art = Rectangle((fx(x), fy(y + px + 6)), px / W, px / H,
-                            transform=self.fig.transFigure, color=color, lw=0)
-        self.fig.add_artist(art)
-        return art
+        return swatch(self.fig, x, y, color, px, circle)
 
     # -------------------------------------------------------------------------
     def update(self, t):
@@ -393,28 +424,9 @@ class Reel:
 
 def render(player, season=None, title=None, handle=None) -> Path:
     scene = build_scene(player, season, title)
-    reel = Reel(scene, handle)
     name = f"{slug(scene['name'])}_{scene['season']}"
-    out = OUTPUT_DIR / f"{name}_reel.mp4"
-    cover = OUTPUT_DIR / f"{name}_reel_cover.png"
-
-    cmd = ["ffmpeg", "-y", "-loglevel", "error",
-           "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", *H264, str(out)]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    try:
-        for i in range(int(T_END * FPS)):
-            proc.stdin.write(reel.frame(i / FPS))
-    finally:
-        proc.stdin.close()
-        proc.wait()
-    if proc.returncode:
-        raise RuntimeError("ffmpeg failed")
-
-    reel.update(T_END)
-    reel.fig.savefig(cover, dpi=100, facecolor=reel.theme["bg"])
-    plt.close(reel.fig)
-    return out
+    return export(Reel(scene, handle), T_END,
+                  OUTPUT_DIR / f"{name}_reel.mp4", OUTPUT_DIR / f"{name}_reel_cover.png")
 
 
 def main():

@@ -1,0 +1,113 @@
+# NBA Shot Chart
+
+Publication-quality shot charts for any NBA player and season, built in Python
+from the NBA's own shot-tracking data (via [`nba_api`](https://github.com/swar/nba_api)).
+
+Each chart answers one question: **where does this player shoot from, and how
+well do they shoot there compared with the rest of the league?**
+
+![Luka Dončić shot chart](output/luka_doncic_2026-27_v3.png)
+
+| Giannis Antetokounmpo | Nikola Jokić |
+|---|---|
+| ![Giannis](output/giannis_antetokounmpo_2026-27_v3.png) | ![Jokić](output/nikola_jokic_2026-27_v3.png) |
+
+## Quick start
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+python -m src.chart "Luka Doncic"                      # current season, polished chart
+python -m src.chart "Nikola Jokic" --season 2024-25    # any past season
+python -m src.chart "Giannis" --all-versions           # also the v1/v2 working charts
+python -m src.chart "Luka Doncic" --title "Write your own headline"
+python -m src.chart "Luka Doncic" --theme light        # white background for print
+```
+
+Names are case- and accent-insensitive (`doncic` finds Dončić). The first run
+for a player downloads their shots to `data/raw/`; later runs read the CSV.
+Current-season data refreshes automatically after 12 hours.
+
+## How to read the chart
+
+- **Hex size** = how often the player shoots from that spot (area scales with attempts).
+- **Hex colour** = the player's FG% in that NBA shot zone minus the league's FG%
+  in the same zone. Red is better than league average, blue is worse, and grey is about average.
+- **Shot-diet strip** = share of shots and FG% for five shot families, with
+  the difference from league average in brackets.
+- **Headline** = generated from the data: the shot family where the player adds
+  the most points over a league-average shooter taking the same shots.
+
+## Design decisions
+
+These are the choices that separate a portfolio chart from a default plot.
+
+**Colour comes from the zone, size from the spot.** With about 500 shots spread over about
+200 hexes, most hexes hold only a few shots, so a per-hex FG% would be noise.
+Each shot instead inherits its zone's FG% versus league average (one comparison
+per official NBA zone, matching the league table exactly), while size still
+shows exactly where the shots come from.
+
+**Small samples fade toward grey.** A zone where a player went 0-for-2 is not
+"37 points below average"; it is unknown. Each zone's FG% is blended with 15
+league-average "phantom" shots (empirical-Bayes shrinkage), so 5-shot zones keep 25%
+of their difference and 200-shot zones keep 93%. Colour intensity therefore
+tracks confidence. The text always states the raw numbers, and a family with
+fewer than 10 attempts shows "2 of 4" rather than a percentage.
+
+**A diverging scale with a grey midpoint.** It uses two opposite hues (cool blue, warm
+red) and a neutral middle, so "league average" reads as nothing to see. It is
+clipped at ±10 points so the middle of the scale isn't washed out by outliers.
+
+**Area, not width, encodes volume.** Hex side length grows with the square root
+of attempts, so twice the shots means twice the ink. Size is capped at the
+97th-percentile hex: the rim can hold 80+ attempts, and an uncapped scale would
+shrink every other hex to a dot.
+
+**The title states the takeaway.** It reads "Jokić does his damage in the paint", not
+"Jokić Shot Chart". The line below gives the evidence, so the reader can check the claim.
+
+**No chart junk.** There are no axes, ticks, gridlines, borders or logos. The court is drawn
+in thin, low-contrast lines because it is context, not data. Text hierarchy comes
+from size and weight alone.
+
+**Colour never carries meaning alone.** The v1 scatter uses the requested green/red
+for makes and misses, but also gives them different shapes (o / x). The strip's
+numbers are printed in text colour with a small colour chip beside them.
+
+## The three versions
+
+| v1: coordinate check | v2: hexbin | v3: polished |
+|---|---|---|
+| ![v1](output/luka_doncic_2026-27_v1_scatter.png) | ![v2](output/luka_doncic_2026-27_v2_hexbin.png) | ![v3](output/luka_doncic_2026-27_v3.png) |
+
+v1 checks that the data's coordinates line up with the drawn court. v2 proves the
+encoding. v3 is the version made to be published.
+
+## Project structure
+
+```
+nba-shot-chart/
+├── src/
+│   ├── fetch.py    # ShotChartDetail download: retries, CSV cache, player lookup
+│   ├── court.py    # Regulation NBA half court in nba_api coordinates
+│   └── chart.py    # Binning, shrinkage, v1/v2/v3 charts, CLI
+├── data/raw/       # Cached API pulls (gitignored; rebuilt on first run)
+├── notebooks/      # Exploration
+└── output/         # Rendered PNGs
+```
+
+## Data notes
+
+- Source: NBA Stats `ShotChartDetail`, which returns every field-goal attempt
+  (location in tenths of a foot, hoop at the origin) plus league FG% for each of
+  its 20 official shot zones. `context_measure_simple="FGA"` is required; the default
+  returns made shots only.
+- **Headers:** a common tip is to send a custom browser User-Agent to
+  stats.nba.com. In testing, a hand-written header set made every request hang,
+  while `nba_api`'s built-in headers answered in under a second. The fetcher
+  relies on `nba_api`'s headers and adds a timeout plus retries with backoff.
+- Shots beyond 40 ft from the baseline (heaves) are counted in totals but not drawn.
+
+Data © NBA.com. This is an independent, non-commercial project.

@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Raw API pulls are reproducible from src/fetch.py; keep the repo light.
+# (Remove these two lines if you'd rather commit the CSVs.)
+data/raw/*.csv
+!data/raw/.gitkeep
+
+# OS
+.DS_Store

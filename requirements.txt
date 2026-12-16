@@ -1,0 +1,13 @@
+# Data access
+nba_api>=1.12
+
+# Data wrangling
+pandas>=2.2
+numpy>=1.26
+
+# Plotting
+matplotlib>=3.9
+seaborn>=0.13
+
+# Notebooks (optional, for exploration)
+jupyter>=1.1

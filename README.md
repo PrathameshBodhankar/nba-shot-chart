@@ -16,7 +16,7 @@ well do they shoot there compared with the rest of the league?**
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt    # Reels also need ffmpeg: brew install ffmpeg
 
 python -m src.chart "Luka Doncic"                      # current season, polished chart
 python -m src.chart "Nikola Jokic" --season 2024-25    # any past season
@@ -28,6 +28,22 @@ python -m src.chart "Luka Doncic" --theme light        # white background for pr
 Names are case- and accent-insensitive (`doncic` finds Dončić). The first run
 for a player downloads their shots to `data/raw/`; later runs read the CSV.
 Current-season data refreshes automatically after 12 hours.
+
+## Animated Reel (Instagram / TikTok / Shorts)
+
+[![Reel cover: click to watch](output/luka_doncic_2026-27_reel_cover.png)](output/luka_doncic_2026-27_reel.mp4)
+
+```bash
+python -m src.reel "Luka Doncic" --handle @yourhandle
+```
+
+The Reel is a 17-second, 1080×1920 MP4 built as one continuous animation, not a slideshow:
+every shot drops onto the court in the order it happened (with a live shot/FG%/game
+counter), the dots slide into hexes that grow and take their colour, the
+headline zone is spotlit while its number counts up, and the shot diet builds
+underneath. It is exported as H.264 High 4.1 with BT.709 colour tags and a silent 48 kHz
+audio track (add music in the app). All text sits inside Instagram's safe area,
+and the final frame is saved as `_reel_cover.png`.
 
 ## How to read the chart
 
@@ -92,7 +108,9 @@ nba-shot-chart/
 ├── src/
 │   ├── fetch.py    # ShotChartDetail download: retries, CSV cache, player lookup
 │   ├── court.py    # Regulation NBA half court in nba_api coordinates
-│   └── chart.py    # Binning, shrinkage, v1/v2/v3 charts, CLI
+│   ├── chart.py    # Binning, shrinkage, v1/v2/v3 charts, CLI
+│   └── reel.py     # Animated 9:16 Reel (matplotlib frames piped to ffmpeg)
+├── assets/fonts/   # Barlow (SIL Open Font License)
 ├── data/raw/       # Cached API pulls (gitignored; rebuilt on first run)
 ├── notebooks/      # Exploration
 └── output/         # Rendered PNGs

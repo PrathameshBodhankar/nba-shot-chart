@@ -59,10 +59,11 @@ MID_X = 540                       # the midline, in px
 T_RAIN, T_RAIN_END = 1.0, 7.0
 T_MORPH = 7.2
 T_COLOR = 8.6
-T_ROWS = 10.0                      # spotlight sweep + head-to-head rows
-ROW_STEP = 0.9
-T_UNFOCUS = T_ROWS + ROW_STEP * len(FAMILY_INFO)
-T_END = T_UNFOCUS + 3.0
+T_ROWS = 10.0                      # spotlight sweeps zone by zone; rows appear
+ROW_STEP = 0.6
+T_VERDICT = T_ROWS + ROW_STEP * len(FAMILY_INFO) + 0.2   # back to the deciding zone
+T_UNFOCUS = T_VERDICT + 4.0   # long enough for the spoken verdict
+T_END = T_UNFOCUS + 2.6
 
 
 # =============================================================================
@@ -157,7 +158,8 @@ class Versus:
         through = f" · THROUGH {last:%b} {last.day}".upper() if season == current_season() else ""
         self.kicker = fig.text(fx(100), fy(240), f"HEAD TO HEAD · {season}{through}",
                                fontproperties=font(LABEL_FONT, 34), color=th["muted"], va="top")
-        where = FAMILY_INFO[list(FAMILY_INFO)[battle_family(a, b)]][1]
+        self.battle = battle_family(a, b)
+        where = FAMILY_INFO[list(FAMILY_INFO)[self.battle]][1]
         title = title or f"Who's better {where}: {a.short} or {b.short}?"
         # Two lines at full size, else step down so a third line still clears
         # the court. break_on_hyphens=False: never split "mid-range".
@@ -332,7 +334,12 @@ class Versus:
 
         # Spotlight: which family (if any) is lit right now
         keys = list(FAMILY_INFO)
-        lit = int((t - T_ROWS) // ROW_STEP) if T_ROWS <= t < T_UNFOCUS else None
+        if T_ROWS <= t < T_VERDICT:
+            lit = min(int((t - T_ROWS) // ROW_STEP), len(keys) - 1)
+        elif T_VERDICT <= t < T_UNFOCUS:
+            lit = self.battle            # hold on the zone the question is about
+        else:
+            lit = None
         dim = phase(t, T_ROWS, 0.3) * (1 - phase(t, T_UNFOCUS, 0.5))
 
         for art in self.sides:
@@ -378,7 +385,9 @@ class Versus:
 
         # Head-to-head rows appear one by one, in step with the spotlight
         for i, row in enumerate(self.rows):
-            ra = phase(t, T_ROWS + i * ROW_STEP, 0.35)
+            ra = phase(t, T_ROWS + i * ROW_STEP, 0.3)
+            if i != self.battle:   # during the verdict, the deciding row stands alone
+                ra *= 1 - 0.65 * phase(t, T_VERDICT, 0.3) * (1 - phase(t, T_UNFOCUS, 0.4))
             for art in row:
                 art.set_alpha(ra)
 
@@ -388,13 +397,59 @@ class Versus:
         return self.fig.canvas.buffer_rgba().tobytes()
 
 
-def render(player_a, player_b, season=None, title=None, handle=None) -> Path:
+# =============================================================================
+# Sound: effects + voiceover
+# =============================================================================
+def build_audio(v: Versus, path: Path, voice: bool = True) -> Path:
+    from src import sfx
+    tr = sfx.Track(T_END)
+    tr.add(sfx.whoomp(), 0.0, 0.5)
+    # Each player's shots on their own side of the stereo field
+    for art, pan in zip(v.sides, (-0.6, 0.6)):
+        sfx.shot_rain(tr, art["t_shot"], art["made"], art["visible"], pan=pan, gain=0.58)
+    tr.add(sfx.whoosh(1.6), T_MORPH, 0.4)
+    tr.add(sfx.impact(), T_MORPH + 1.6, 0.5)
+    tr.add(sfx.swell(), T_COLOR, 0.22)
+    for i in range(len(FAMILY_INFO)):           # one hit per zone, rising
+        tr.add(sfx.impact(0.4, 1 + 0.1 * i), T_ROWS + i * ROW_STEP, 0.3)
+    tr.add(sfx.impact(0.9, 0.8), T_VERDICT, 0.7)
+    if voice:
+        from src.voice import Line, Narrator, mix_voice
+        mix_voice(tr, Narrator().fit(versus_script(v)))
+    return tr.write(path)
+
+
+def versus_script(v: Versus):
+    """Narration, one line per beat of the animation. Built from the data."""
+    from src.voice import Line
+    a, b, i = v.a, v.b, v.battle
+    where = FAMILY_INFO[list(FAMILY_INFO)[i]][1]
+    fa, fb = a.families[i], b.families[i]
+    pa, pb = round(fa.fg * 100), round(fb.fg * 100)
+    if pa == pb:
+        verdict = f"{where.capitalize()}: both {pa} percent. Dead even."
+    else:
+        (w, wp), (l, lp) = sorted([(a.short, pa), (b.short, pb)], key=lambda x: -x[1])
+        verdict = f"{where.capitalize()}: {w}, {wp} percent. {l}, {lp}."
+    return [
+        Line(f"{a.short} or {b.short}. Who's better {where}?", 0.15, 3.5),
+        Line("Every shot they've taken this season, side by side.", 3.7, 7.1),
+        Line("Red beats the league average. Blue falls short.", 7.3, 9.9),
+        Line("Here's how they compare, zone by zone.", 10.0, T_VERDICT - 0.1),
+        Line(verdict, T_VERDICT + 0.1, T_UNFOCUS),
+        Line("Who are you taking? Tell me in the comments.", T_UNFOCUS + 0.2, T_END - 0.2),
+    ]
+
+
+def render(player_a, player_b, season=None, title=None, handle=None, voice=True) -> Path:
     season = season or current_season()
     a = load_side(player_a, season, sign=-1)
     b = load_side(player_b, season, sign=+1)
     name = f"{slug(a.name)}_vs_{slug(b.name)}_{season}"
-    return export(Versus(a, b, season, title, handle), T_END,
-                  OUTPUT_DIR / f"{name}_reel.mp4", OUTPUT_DIR / f"{name}_reel_cover.png")
+    anim = Versus(a, b, season, title, handle)
+    audio = build_audio(anim, OUTPUT_DIR / f"{name}_reel_audio.wav", voice)
+    return export(anim, T_END, OUTPUT_DIR / f"{name}_reel.mp4",
+                  OUTPUT_DIR / f"{name}_reel_cover.png", audio=audio)
 
 
 def main():
@@ -404,8 +459,9 @@ def main():
     p.add_argument("--season", help="e.g. 2024-25 (default: current season)")
     p.add_argument("--title", help="Override the auto-generated question headline")
     p.add_argument("--handle", help="Your handle, shown bottom-right")
+    p.add_argument("--no-voice", action="store_true", help="Sound effects only")
     a = p.parse_args()
-    out = render(a.player_a, a.player_b, a.season, a.title, a.handle)
+    out = render(a.player_a, a.player_b, a.season, a.title, a.handle, voice=not a.no_voice)
     print(f"saved {out.relative_to(OUTPUT_DIR.parent)}")
 
 

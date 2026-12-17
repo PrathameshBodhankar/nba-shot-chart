@@ -37,7 +37,7 @@ Current-season data refreshes automatically after 12 hours.
 python -m src.reel "Luka Doncic" --handle @yourhandle
 ```
 
-The Reel is a 17-second, 1080×1920 MP4 built as one continuous animation, not a slideshow:
+The Reel is an 18-second, 1080×1920 MP4 built as one continuous animation, not a slideshow:
 every shot drops onto the court in the order it happened (with a live shot/FG%/game
 counter), the dots slide into hexes that grow and take their colour, the
 headline zone is spotlit while its number counts up, and the shot diet builds
@@ -68,6 +68,30 @@ angle and efficiency, which is what a comparison is about.
   hexes; then a spotlight sweeps zone by zone while each head-to-head row appears.
   The higher FG% is in white with a bar in that zone's colour. Zones with fewer
   than 10 attempts show the raw count and name no winner.
+
+## Sound: effects and voiceover
+
+Both Reels ship with a full soundtrack: sound effects built in code
+(`src/sfx.py`, no samples and nothing to license) and a voiceover from
+[Piper](https://github.com/rhasspy/piper), an offline neural text-to-speech engine (`src/voice.py`).
+
+- **Effects are timed to the frame.** Each shot makes a sound as it lands: a bright ping for
+  a make, a muted "tok" for a miss. They thin out as the shots speed up, so the rain becomes a
+  patter rather than noise. There is a whoosh as the dots condense, an impact when the hexes land, a chord when
+  colour arrives, a hit for each spotlight, and ticks as numbers count up. In the
+  head-to-head, each player's shots play on their own side of the stereo field.
+- **The narration is written from the data**, one line per beat of the animation
+  ("From mid-range: Dončić, 53 percent. SGA, 43."). The effects drop
+  about 10 dB under the voice. A line that runs long is re-spoken slightly faster, and
+  the spotlight holds are timed to fit the spoken stat.
+- **Names are respelled for the voice** ("Dončić" → "Donchich", "Jokić" → "Yokich"); add
+  more to `PRONOUNCE` in `src/voice.py`.
+- `--no-voice` gives effects only, for laying music under in the app.
+
+The voice model (`en_US-ryan-high`, ~115 MB) is not in the repo. Download
+`en_US-ryan-high.onnx` and `.onnx.json` from
+[rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ryan/high)
+into `assets/voices/`.
 
 ## How to read the chart
 
@@ -134,7 +158,9 @@ nba-shot-chart/
 │   ├── court.py    # Regulation NBA half court in nba_api coordinates
 │   ├── chart.py    # Binning, shrinkage, v1/v2/v3 charts, CLI
 │   ├── reel.py     # Animated 9:16 Reel (matplotlib frames piped to ffmpeg)
-│   └── versus.py   # Head-to-head Reel on a split court
+│   ├── versus.py   # Head-to-head Reel on a split court
+│   ├── sfx.py      # Sound effects synthesised in numpy, mixing and ducking
+│   └── voice.py    # Piper voiceover fitted to the animation timeline
 ├── assets/fonts/   # Barlow (SIL Open Font License)
 ├── data/raw/       # Cached API pulls (gitignored; rebuilt on first run)
 ├── notebooks/      # Exploration

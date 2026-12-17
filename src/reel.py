@@ -62,9 +62,9 @@ T_RAIN_END = 7.0
 T_MORPH = 7.2     # dots slide into hexes
 T_COLOR = 8.6     # hexes take their colour
 T_FOCUS = 10.2    # dim everything but the headline zone
-T_UNFOCUS = 12.6
-T_DIET = 12.9     # shot-diet numbers build
-T_END = 17.0
+T_UNFOCUS = 13.8  # long enough for the spoken stat
+T_DIET = 14.1     # shot-diet numbers build
+T_END = 18.2
 
 # Instagram-friendly H.264 (same settings as the Lakers channel pipeline),
 # plus a silent 48 kHz stereo track: some uploaders reject video-only files.
@@ -124,15 +124,17 @@ def swatch(fig, x, y, color, px=24, circle=False):
     return art
 
 
-def export(anim, duration: float, out: Path, cover: Path) -> Path:
+def export(anim, duration: float, out: Path, cover: Path, audio: Path | None = None) -> Path:
     """Render `anim.frame(t)` for every frame into an Instagram-ready MP4.
 
     Frames are raw RGBA piped straight into ffmpeg: no temp files. The final
-    frame is also saved as a PNG for the Reel's cover image.
+    frame is also saved as a PNG for the Reel's cover image. `audio` is a
+    48 kHz stereo WAV; without one, a silent track is added.
     """
+    sound = ["-i", str(audio)] if audio else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     cmd = ["ffmpeg", "-y", "-loglevel", "error",
            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", *H264, str(out)]
+           *sound, *H264, str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     try:
         for i in range(int(duration * FPS)):
@@ -422,11 +424,58 @@ class Reel:
         return self.fig.canvas.buffer_rgba().tobytes()
 
 
-def render(player, season=None, title=None, handle=None) -> Path:
+# =============================================================================
+# Sound: effects + voiceover
+# =============================================================================
+def build_audio(reel: Reel, path: Path, voice: bool = True) -> Path:
+    from src import sfx
+    s = reel.s
+    tr = sfx.Track(T_END)
+    tr.add(sfx.whoomp(), 0.0, 0.5)
+    sfx.shot_rain(tr, reel.t_shot, reel.made, reel.visible, gain=0.65)
+    tr.add(sfx.whoosh(1.6), T_MORPH, 0.4)          # dots -> hexes
+    tr.add(sfx.impact(), T_MORPH + 1.6, 0.5)        # hexes land at full size
+    tr.add(sfx.swell(), T_COLOR, 0.22)              # colour arrives
+    tr.add(sfx.impact(0.9, 0.8), T_FOCUS, 0.7)      # spotlight
+    f = s["focus"]
+    sfx.count_ticks(tr, T_FOCUS + 0.2, 1.2, abs(round(f.fg * 100) - round(f.league_fg * 100)))
+    for i in range(len(s["families"])):             # shot-diet columns
+        tr.add(sfx.impact(0.35, 1 + 0.12 * i), T_DIET + 0.25 * i, 0.28)
+    if voice:
+        from src.voice import Narrator, mix_voice
+        mix_voice(tr, Narrator().fit(reel_script(reel)))
+    return tr.write(path)
+
+
+def reel_script(reel: Reel):
+    """Narration, one line per beat of the animation. Built from the data."""
+    from src.voice import Line
+    s, df = reel.s, reel.s["df"]
+    last = s["name"].split()[-1]
+    f = s["focus"]
+    fg_all = round(df.SHOT_MADE_FLAG.mean() * 100)
+    lead = f.where.capitalize()
+    if f.points_vs_league > 0:
+        close = f"That's where {last} does his damage. Follow for more."
+    else:
+        close = f"That's where it's costing {last}. Follow for more."
+    return [
+        Line(f"Every shot {last} has taken this season.", 0.15, 3.3),
+        Line(f"{len(df)} shots. {fg_all} percent from the field.", 3.5, 7.1),
+        Line("Red is better than the league average. Blue is worse.", 7.3, 10.1),
+        Line(f"{lead}: {round(f.fg * 100)} percent. "
+             f"League average, {round(f.league_fg * 100)}.", 10.3, T_UNFOCUS - 0.1),
+        Line(close, T_DIET + 0.1, T_END - 0.1),
+    ]
+
+
+def render(player, season=None, title=None, handle=None, voice=True) -> Path:
     scene = build_scene(player, season, title)
     name = f"{slug(scene['name'])}_{scene['season']}"
-    return export(Reel(scene, handle), T_END,
-                  OUTPUT_DIR / f"{name}_reel.mp4", OUTPUT_DIR / f"{name}_reel_cover.png")
+    reel = Reel(scene, handle)
+    audio = build_audio(reel, OUTPUT_DIR / f"{name}_reel_audio.wav", voice)
+    return export(reel, T_END, OUTPUT_DIR / f"{name}_reel.mp4",
+                  OUTPUT_DIR / f"{name}_reel_cover.png", audio=audio)
 
 
 def main():
@@ -435,8 +484,9 @@ def main():
     p.add_argument("--season", help="e.g. 2024-25 (default: current season)")
     p.add_argument("--title", help="Override the auto-generated headline")
     p.add_argument("--handle", help="Your handle, shown bottom-right, e.g. @yourname")
+    p.add_argument("--no-voice", action="store_true", help="Sound effects only")
     a = p.parse_args()
-    out = render(a.player, a.season, a.title, a.handle)
+    out = render(a.player, a.season, a.title, a.handle, voice=not a.no_voice)
     print(f"saved {out.relative_to(OUTPUT_DIR.parent)}")
 
 

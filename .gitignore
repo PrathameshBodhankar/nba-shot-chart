@@ -11,3 +11,8 @@ data/raw/*.csv
 
 # OS
 .DS_Store
+
+# Piper voice models are ~115 MB: download, do not commit (see README)
+assets/voices/*.onnx
+assets/voices/*.onnx.json
+output/*_audio.wav

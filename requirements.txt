@@ -11,3 +11,6 @@ seaborn>=0.13
 
 # Notebooks (optional, for exploration)
 jupyter>=1.1
+
+# Voiceover (Reels). Also needs the voice model: see README.
+piper-tts>=1.3
